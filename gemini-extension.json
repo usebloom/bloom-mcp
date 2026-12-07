@@ -1,0 +1,11 @@
+{
+  "name": "bloom-mcp",
+  "version": "1.58.1",
+  "description": "Work with your Bloom coaching goals, actions, vision, and check-ins.",
+  "mcpServers": {
+    "bloom": {
+      "httpUrl": "https://api.usebloom.com/mcp",
+      "timeout": 30000
+    }
+  }
+}
