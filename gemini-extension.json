@@ -1,11 +1,16 @@
 {
   "name": "bloom-mcp",
-  "version": "1.58.1",
+  "version": "1.58.2",
   "description": "Work with your Bloom coaching goals, actions, vision, and check-ins.",
   "mcpServers": {
     "bloom": {
       "httpUrl": "https://api.usebloom.com/mcp",
-      "timeout": 30000
+      "timeout": 30000,
+      "oauth": {
+        "enabled": true,
+        "clientId": "YuEHlpTvCLNVJXsdhUXbHjOD9juyFmHa",
+        "redirectUri": "http://localhost:7777/oauth/callback"
+      }
     }
   }
 }
