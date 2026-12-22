@@ -66,8 +66,55 @@ Directory listing (one-click discoverability) is separate and requires a Claude 
 ## ChatGPT
 
 1. Add a custom MCP / connector with URL `https://api.usebloom.com/mcp`
-2. Use Auth0 **Bloom MCP ChatGPT Client** (Prod) when a client ID is required
+2. Use public-PKCE Auth0 **Bloom MCP ChatGPT Client** ID
+   `J8py09ez3QSlEKHn6xsQxgJxy2DfoAId` when a client ID is required
 3. If OpenAI issues a per-connection callback URL, that exact URI must be allowlisted on the Auth0 client
+
+The registered stable callback is:
+
+```text
+https://chatgpt.com/connector_platform_oauth_redirect
+```
+
+No client secret is used or distributed.
+
+## OpenAI public plugin package
+
+Canonical OpenAI source manifests live in `openai/`. They use the portable
+Agent Plugins schemas and include the Production MCP endpoint, public OAuth
+client configuration, listing metadata, and review test cases.
+
+Validate and build the submission ZIP:
+
+```bash
+npm run validate:openai
+npm run build:openai
+```
+
+The build writes `dist/bloom-openai-plugin.zip` with exactly:
+
+```text
+plugin.json
+mcp.json
+assets/logo.png
+LICENSE
+```
+
+The ZIP builder uses fixed timestamps and file ordering, so identical source
+produces an identical SHA-256. Generated `dist/` output is not committed.
+
+Before final submission, add the reviewer-accessible walkthrough URL as
+`extensions.com.openai.review.demo_recording_url` in `openai/plugin.json`,
+then run:
+
+```bash
+npm run validate:openai:submission
+npm run build:openai
+```
+
+See `openai/SUBMISSION.md` for reviewer fixtures, walkthrough coverage, and
+the portal checklist. Reviewer credentials belong only in OpenAI's secure
+review form, never in this repository or the ZIP.
 
 ## First-time signup
 
@@ -87,4 +134,6 @@ If Bloom needs more profile details (name, phone, org / limited eligibility), Au
 
 ## Development note
 
-The MCP implementation lives in Bloom’s private `service-app-gateway` service. This repo is only the public plugin manifest, logo, and install documentation for store distribution.
+The MCP implementation lives in Bloom’s private `service-app-gateway` service.
+This repo contains public manifests, assets, validation/build tooling, and
+installation documentation for store distribution.

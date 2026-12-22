@@ -1,0 +1,11 @@
+{
+  "name": "bloom-mcp-packaging",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "validate:openai": "node scripts/openai-package.mjs validate",
+    "validate:openai:submission": "node scripts/openai-package.mjs submission",
+    "build:openai": "node scripts/openai-package.mjs build"
+  }
+}
