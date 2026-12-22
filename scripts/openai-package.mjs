@@ -1,8 +1,9 @@
+import {createHash} from 'node:crypto'
 import {
   mkdirSync,
   readFileSync,
+  renameSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from 'node:fs'
 import {dirname, join, resolve} from 'node:path'
@@ -29,9 +30,9 @@ const check = (condition, message) => {
   if (!condition) failures.push(message)
 }
 
-const parseJson = path => {
+const parseJson = (data, path) => {
   try {
-    return JSON.parse(readFileSync(path, 'utf8'))
+    return JSON.parse(data.toString('utf8'))
   } catch (error) {
     throw new Error(`${path} is not valid JSON: ${error.message}`)
   }
@@ -51,57 +52,130 @@ const isSecureUrl = value => {
   }
 }
 
-const scanForSecrets = (value, path = '$') => {
+const credentialKey = key => {
+  const normalized = key.replace(/[^a-z0-9]/gi, '').toLowerCase()
+  return [
+    'secret',
+    'clientsecret',
+    'accesstoken',
+    'refreshtoken',
+    'apikey',
+    'password',
+    'privatekey',
+    'authorization',
+    'testcredentials',
+    'reviewerinstructions',
+  ].includes(normalized)
+}
+
+const credentialValue =
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:^|\s)(?:Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{10,}|(?:^|[^A-Za-z0-9])(?:AKIA|ASIA|AIDA|AROA|AIPA|ANPA|ANVA|ASCA)[A-Z0-9]{16}(?:$|[^A-Za-z0-9])|(?:^|[^A-Za-z0-9])(?:gh[pousr]_[A-Za-z0-9]{36,255}|github_pat_[A-Za-z0-9_]{20,255}|sk-(?:proj-)?[A-Za-z0-9_-]{20,})(?:$|[^A-Za-z0-9])|https?:\/\/[^/\s:@]+:[^/\s@]+@/i
+
+export const findSecretFailures = (value, path = '$', found = []) => {
   if (Array.isArray(value)) {
-    value.forEach((item, index) => scanForSecrets(item, `${path}[${index}]`))
-    return
+    value.forEach((item, index) =>
+      findSecretFailures(item, `${path}[${index}]`, found)
+    )
+    return found
   }
 
   if (value && typeof value === 'object') {
     for (const [key, child] of Object.entries(value)) {
-      check(
-        !/^(client_?secret|access_?token|refresh_?token|api_?key|password|test_credentials|reviewer_instructions)$/i.test(
-          key
-        ),
-        `${path}.${key} must not be included in the public package`
-      )
-      scanForSecrets(child, `${path}.${key}`)
+      if (credentialKey(key)) {
+        found.push(`${path}.${key} must not be included in the public package`)
+      }
+      findSecretFailures(child, `${path}.${key}`, found)
     }
-    return
+    return found
   }
 
-  if (typeof value === 'string') {
-    check(
-      !/-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:^|[^a-z])sk-[A-Za-z0-9_-]{20,}/.test(
-        value
-      ),
-      `${path} appears to contain a secret`
-    )
+  if (typeof value === 'string' && credentialValue.test(value)) {
+    found.push(`${path} appears to contain a secret`)
   }
+
+  return found
 }
 
-const validateLogo = () => {
-  const logo = readFileSync(logoPath)
+export const findPngFailures = logo => {
+  const found = []
   const pngSignature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
-  check(logo.subarray(0, 8).equals(pngSignature), 'assets/logo.png must be PNG')
-  check(logo.length <= 5 * 1024 * 1024, 'assets/logo.png must be at most 5 MiB')
-
-  if (logo.length >= 24 && logo.subarray(0, 8).equals(pngSignature)) {
-    const width = logo.readUInt32BE(16)
-    const height = logo.readUInt32BE(20)
-    check(width === height, 'assets/logo.png must be square')
-    check(width >= 48, 'assets/logo.png must be at least 48×48')
-    check(width <= 4096, 'assets/logo.png must be at most 4096×4096')
+  if (!logo.subarray(0, 8).equals(pngSignature)) {
+    return ['assets/logo.png must be PNG']
   }
+  if (logo.length > 5 * 1024 * 1024) {
+    found.push('assets/logo.png must be at most 5 MiB')
+  }
+
+  let offset = 8
+  let chunkIndex = 0
+  let hasHeader = false
+  let hasImageData = false
+  let hasEnd = false
+
+  while (offset < logo.length) {
+    if (logo.length - offset < 12) {
+      found.push('assets/logo.png contains an incomplete PNG chunk')
+      break
+    }
+
+    const length = logo.readUInt32BE(offset)
+    const typeStart = offset + 4
+    const dataStart = offset + 8
+    const dataEnd = dataStart + length
+    const chunkEnd = dataEnd + 4
+    if (chunkEnd > logo.length) {
+      found.push('assets/logo.png contains a truncated PNG chunk')
+      break
+    }
+
+    const type = logo.subarray(typeStart, dataStart).toString('ascii')
+    const expectedCrc = logo.readUInt32BE(dataEnd)
+    const actualCrc = crc32(logo.subarray(typeStart, dataEnd))
+    if (actualCrc !== expectedCrc) {
+      found.push(`assets/logo.png has an invalid ${type} chunk checksum`)
+    }
+
+    if (chunkIndex === 0 && (type !== 'IHDR' || length !== 13)) {
+      found.push('assets/logo.png must start with a complete IHDR chunk')
+    }
+    if (type === 'IHDR' && length === 13) {
+      hasHeader = true
+      const width = logo.readUInt32BE(dataStart)
+      const height = logo.readUInt32BE(dataStart + 4)
+      if (width !== height) found.push('assets/logo.png must be square')
+      if (width < 48) found.push('assets/logo.png must be at least 48×48')
+      if (width > 4096) found.push('assets/logo.png must be at most 4096×4096')
+    }
+    if (type === 'IDAT' && length > 0) hasImageData = true
+    if (type === 'IEND') {
+      if (length !== 0) found.push('assets/logo.png has an invalid IEND chunk')
+      hasEnd = true
+      if (chunkEnd !== logo.length) {
+        found.push('assets/logo.png contains data after its IEND chunk')
+      }
+      break
+    }
+
+    offset = chunkEnd
+    chunkIndex += 1
+  }
+
+  if (!hasHeader) found.push('assets/logo.png is missing its IHDR chunk')
+  if (!hasImageData) found.push('assets/logo.png is missing image data')
+  if (!hasEnd) found.push('assets/logo.png is missing its IEND chunk')
+  return found
 }
+
+export const isValidSemver = value =>
+  typeof value === 'string' &&
+  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/.test(
+    value
+  )
 
 const validatePlugin = (plugin, submission) => {
   check(plugin.$schema === PLUGIN_SCHEMA, 'plugin.json has the wrong $schema')
   check(plugin.name === 'bloom', 'plugin.json name must be bloom')
-  check(
-    /^\d+\.\d+\.\d+$/.test(plugin.version),
-    'plugin.json version must be semantic'
-  )
+  check(isValidSemver(plugin.version), 'plugin.json version must be valid SemVer')
   check(
     plugin.author?.name === 'BLOOM APP LIMITED',
     'plugin.json must use the verified developer name'
@@ -232,23 +306,37 @@ const validateMcp = mcp => {
   )
 }
 
-const validate = ({submission = false} = {}) => {
+export const validate = ({submission = false} = {}) => {
   failures.length = 0
-  const plugin = parseJson(pluginPath)
-  const mcp = parseJson(mcpPath)
+  const source = {
+    license: readFileSync(licensePath),
+    logo: readFileSync(logoPath),
+    mcp: readFileSync(mcpPath),
+    plugin: readFileSync(pluginPath),
+  }
+  const plugin = parseJson(source.plugin, pluginPath)
+  const mcp = parseJson(source.mcp, mcpPath)
 
-  scanForSecrets(plugin)
-  scanForSecrets(mcp)
+  failures.push(...findSecretFailures(plugin), ...findSecretFailures(mcp))
   validatePlugin(plugin, submission)
   validateMcp(mcp)
-  validateLogo()
-  check(statSync(licensePath).size > 0, 'LICENSE must not be empty')
+  failures.push(...findPngFailures(source.logo))
+  check(source.license.length > 0, 'LICENSE must not be empty')
 
   if (failures.length > 0) {
     throw new Error(`OpenAI package validation failed:\n- ${failures.join('\n- ')}`)
   }
 
-  return {plugin, mcp}
+  return {
+    plugin,
+    mcp,
+    entries: [
+      {name: 'LICENSE', data: source.license},
+      {name: 'assets/logo.png', data: source.logo},
+      {name: 'mcp.json', data: source.mcp},
+      {name: 'plugin.json', data: source.plugin},
+    ],
+  }
 }
 
 const crcTable = Array.from({length: 256}, (_, index) => {
@@ -267,7 +355,7 @@ const crc32 = buffer => {
   return (crc ^ 0xffffffff) >>> 0
 }
 
-const createZip = entries => {
+export const createZip = entries => {
   const localParts = []
   const centralParts = []
   let offset = 0
@@ -330,30 +418,46 @@ const createZip = entries => {
   return Buffer.concat([...localParts, centralDirectory, end])
 }
 
-const build = () => {
-  validate()
-  const entries = [
-    {name: 'LICENSE', data: readFileSync(licensePath)},
-    {name: 'assets/logo.png', data: readFileSync(logoPath)},
-    {name: 'mcp.json', data: readFileSync(mcpPath)},
-    {name: 'plugin.json', data: readFileSync(pluginPath)},
-  ]
-
-  rmSync(dirname(outputPath), {recursive: true, force: true})
-  mkdirSync(dirname(outputPath), {recursive: true})
-  writeFileSync(outputPath, createZip(entries))
-  console.log(`Built ${outputPath}`)
+export const writeArtifactAtomically = (destination, data) => {
+  mkdirSync(dirname(destination), {recursive: true})
+  const temporaryPath = `${destination}.${process.pid}.${Date.now()}.tmp`
+  try {
+    writeFileSync(temporaryPath, data)
+    renameSync(temporaryPath, destination)
+  } finally {
+    rmSync(temporaryPath, {force: true})
+  }
 }
 
-const command = process.argv[2] ?? 'validate'
-if (command === 'validate') {
-  validate()
-  console.log('OpenAI package is valid')
-} else if (command === 'submission') {
-  validate({submission: true})
-  console.log('OpenAI package is ready for submission')
-} else if (command === 'build') {
-  build()
-} else {
-  throw new Error(`Unknown command: ${command}`)
+export const build = ({submission = false, destination = outputPath} = {}) => {
+  // validate() reads each source file exactly once and returns those same
+  // validated bytes, so the ZIP cannot contain a later, unchecked reread.
+  const {entries} = validate({submission})
+  const zip = createZip(entries)
+  const sha256 = createHash('sha256').update(zip).digest('hex')
+  writeArtifactAtomically(destination, zip)
+  console.log(`Built ${destination}`)
+  console.log(`SHA-256 ${sha256}`)
+  return {destination, sha256}
+}
+
+const isMain =
+  process.argv[1] &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+
+if (isMain) {
+  const command = process.argv[2] ?? 'validate'
+  if (command === 'validate') {
+    validate()
+    console.log('OpenAI package is valid')
+  } else if (command === 'submission') {
+    validate({submission: true})
+    console.log('OpenAI package source is ready for submission')
+  } else if (command === 'build') {
+    build()
+  } else if (command === 'build-submission') {
+    build({submission: true})
+  } else {
+    throw new Error(`Unknown command: ${command}`)
+  }
 }

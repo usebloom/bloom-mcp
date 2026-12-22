@@ -4,8 +4,10 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
+    "test": "node --test scripts/openai-package.test.mjs",
     "validate:openai": "node scripts/openai-package.mjs validate",
     "validate:openai:submission": "node scripts/openai-package.mjs submission",
-    "build:openai": "node scripts/openai-package.mjs build"
+    "build:openai": "node scripts/openai-package.mjs build",
+    "build:openai:submission": "node scripts/openai-package.mjs build-submission"
   }
 }

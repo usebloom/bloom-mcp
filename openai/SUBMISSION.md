@@ -100,9 +100,9 @@ HTTPS URL to `review.demo_recording_url` in `openai/plugin.json`.
 ## Final package and portal
 
 1. Deploy and verify the Auth0 connection/issuer configuration in Production.
-2. Run `npm run validate:openai:submission`.
-3. Run `npm run build:openai`.
-4. Confirm the ZIP contains only root `plugin.json`, root `mcp.json`,
+2. Run `npm test`.
+3. Run `npm run build:openai:submission` and record its reported SHA-256.
+4. Confirm that exact ZIP contains only root `plugin.json`, root `mcp.json`,
    `assets/logo.png`, and `LICENSE`.
 5. Upload `dist/bloom-openai-plugin.zip` in the OpenAI Plugins dashboard using
    the verified `BLOOM APP LIMITED` developer identity.

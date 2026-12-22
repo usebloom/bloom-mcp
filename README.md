@@ -87,6 +87,7 @@ client configuration, listing metadata, and review test cases.
 Validate and build the submission ZIP:
 
 ```bash
+npm test
 npm run validate:openai
 npm run build:openai
 ```
@@ -100,17 +101,22 @@ assets/logo.png
 LICENSE
 ```
 
-The ZIP builder uses fixed timestamps and file ordering, so identical source
-produces an identical SHA-256. Generated `dist/` output is not committed.
+The ZIP builder validates the exact source bytes it packages, writes through an
+atomic temporary file, and reports the artifact's SHA-256. It uses fixed
+timestamps and file ordering, so identical source produces an identical hash.
+Generated `dist/` output is not committed.
 
 Before final submission, add the reviewer-accessible walkthrough URL as
 `extensions.com.openai.review.demo_recording_url` in `openai/plugin.json`,
 then run:
 
 ```bash
-npm run validate:openai:submission
-npm run build:openai
+npm run build:openai:submission
 ```
+
+The submission build requires the walkthrough URL and validates the exact bytes
+written to the reported ZIP. Use its reported SHA-256 to identify the artifact
+you upload.
 
 See `openai/SUBMISSION.md` for reviewer fixtures, walkthrough coverage, and
 the portal checklist. Reviewer credentials belong only in OpenAI's secure
