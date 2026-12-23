@@ -57,6 +57,17 @@ Mark the email verified, do not enroll MFA/passkeys, and test from a private
 browser session. Keep the generated password in the approved password manager.
 Enter the credentials and sign-in steps only in OpenAI's secure review form.
 
+Production Universal Login must offer all three supported routes from the
+plain `/authorize` endpoint used in `mcp.json`:
+
+- passwordless email for normal Bloom users;
+- username/password for the synthetic OpenAI reviewer; and
+- configured enterprise SSO connections for customer organisations.
+
+Do not add a `connection` query parameter to the public manifest because that
+would force one route and prevent the others. Test each route in a private
+browser session before submission.
+
 ## End-to-end acceptance
 
 Run in Dev before Production:
@@ -68,6 +79,8 @@ Run in Dev before Production:
 - A normal user completes passwordless email login.
 - The reviewer completes username/password login without OTP, email approval,
   SMS, MFA, passkeys, or private-network access.
+- A user from an SSO-enabled test organisation completes enterprise login and
+  returns to the same OAuth transaction.
 - First-time signup resumes the original OAuth transaction.
 - Refresh/reconnect succeeds; disconnect revokes the client session.
 - Read: list goals/actions/check-ins and view the active vision.

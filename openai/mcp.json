@@ -17,6 +17,9 @@
               "tokenEndpointAuthMethod": "none"
             },
             "baseScopes": [
+              "offline_access"
+            ],
+            "defaultScopes": [
               "bloom:mcp:read",
               "bloom:mcp:write",
               "bloom:mcp:edit"

@@ -23,6 +23,7 @@ const MCP_SCHEMA = 'https://agent-plugins.org/schemas/1.0.0/mcp.schema.json'
 const MCP_URL = 'https://api.usebloom.com/mcp'
 const AUTH0_BASE_URL = 'https://production-usebloom.us.auth0.com'
 const CHATGPT_CLIENT_ID = 'J8py09ez3QSlEKHn6xsQxgJxy2DfoAId'
+const BASE_SCOPES = ['offline_access']
 const SCOPES = ['bloom:mcp:read', 'bloom:mcp:write', 'bloom:mcp:edit']
 
 const failures = []
@@ -301,8 +302,12 @@ const validateMcp = mcp => {
     'OAuth client must be public and have no secret'
   )
   check(
-    JSON.stringify(auth?.baseScopes) === JSON.stringify(SCOPES),
-    'OAuth scopes are incomplete or out of order'
+    JSON.stringify(auth?.baseScopes) === JSON.stringify(BASE_SCOPES),
+    'OAuth base scopes must always request offline_access'
+  )
+  check(
+    JSON.stringify(auth?.defaultScopes) === JSON.stringify(SCOPES),
+    'OAuth default scopes are incomplete or out of order'
   )
 }
 
